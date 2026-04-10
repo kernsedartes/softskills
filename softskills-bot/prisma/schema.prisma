@@ -1,0 +1,198 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id         Int      @id @default(autoincrement())
+  telegramId String   @unique
+  username   String?
+  firstName  String?
+  hasPaid    Boolean  @default(false)
+  createdAt  DateTime @default(now())
+  lastSeenAt DateTime @default(now())
+
+  settings  Setting[]
+  attempts  Attempt[]
+  reminders Reminder[]
+  programs  DevelopmentProgram[]
+  payments  Payment[]
+}
+
+model Setting {
+  id     Int    @id @default(autoincrement())
+  userId Int
+  key    String
+  value  String
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, key])
+}
+
+model Skill {
+  id    Int    @id @default(autoincrement())
+  code  String @unique // communication, leadership, self_organization, empathy, critical_thinking
+  title String
+
+  questions      Question[]
+  exercises      Exercise[]
+  recs           Recommendation[]
+  skillScores    SkillScore[]
+  thematicTests  Test[]
+}
+
+model Test {
+  id       Int     @id @default(autoincrement())
+  title    String
+  type     String  @default("general") // general | thematic
+  skillId  Int?    // только для тематических тестов
+  version  Int     @default(1)
+  isActive Boolean @default(true)
+
+  skill     Skill?     @relation(fields: [skillId], references: [id])
+  questions Question[]
+  attempts  Attempt[]
+}
+
+model Question {
+  id         Int    @id @default(autoincrement())
+  testId     Int
+  skillId    Int
+  order      Int
+  text       String
+  difficulty String @default("medium") // easy | medium | hard
+
+  test    Test     @relation(fields: [testId], references: [id], onDelete: Cascade)
+  skill   Skill    @relation(fields: [skillId], references: [id], onDelete: Restrict)
+  answers Answer[]
+
+  @@unique([testId, order])
+  @@index([skillId])
+}
+
+model Attempt {
+  id         Int       @id @default(autoincrement())
+  userId     Int
+  testId     Int
+  startedAt  DateTime  @default(now())
+  finishedAt DateTime?
+  score      Int       @default(0)
+  level      String?
+
+  user        User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  test        Test              @relation(fields: [testId], references: [id], onDelete: Cascade)
+  answers     Answer[]
+  skillScores SkillScore[]
+  program     DevelopmentProgram?
+
+  @@index([userId, startedAt])
+}
+
+model Answer {
+  id         Int      @id @default(autoincrement())
+  attemptId  Int
+  questionId Int
+  value      Int
+  createdAt  DateTime @default(now())
+
+  attempt  Attempt  @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([attemptId, questionId])
+}
+
+model SkillScore {
+  id        Int @id @default(autoincrement())
+  attemptId Int
+  skillId   Int
+  score     Int
+
+  attempt Attempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  skill   Skill   @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@unique([attemptId, skillId])
+}
+
+model Exercise {
+  id          Int     @id @default(autoincrement())
+  skillId     Int
+  title       String
+  description String
+  details     String? // подробная инструкция с шагами
+  difficulty  String  // beginner / advanced
+  type        String  @default("text") // text / video / audio
+  isFree      Boolean @default(true)
+
+  skill            Skill             @relation(fields: [skillId], references: [id], onDelete: Cascade)
+  programExercises ProgramExercise[]
+
+  @@index([skillId, difficulty])
+}
+
+model DevelopmentProgram {
+  id          Int      @id @default(autoincrement())
+  userId      Int
+  attemptId   Int      @unique
+  generatedAt DateTime @default(now())
+
+  user      User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  attempt   Attempt           @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  exercises ProgramExercise[]
+}
+
+model ProgramExercise {
+  id         Int     @id @default(autoincrement())
+  programId  Int
+  exerciseId Int
+  completed  Boolean @default(false)
+
+  program  DevelopmentProgram @relation(fields: [programId], references: [id], onDelete: Cascade)
+  exercise Exercise           @relation(fields: [exerciseId], references: [id], onDelete: Cascade)
+
+  @@unique([programId, exerciseId])
+}
+
+model Payment {
+  id                Int      @id @default(autoincrement())
+  userId            Int
+  amount            Decimal
+  currency          String   @default("RUB")
+  status            String   @default("pending") // pending / success / failed
+  providerPaymentId String?
+  provider          String   // yoomoney / donationalerts
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status])
+  @@index([providerPaymentId])
+}
+
+model Recommendation {
+  id      Int    @id @default(autoincrement())
+  skillId Int
+  level   String // low / medium / high
+  text    String
+
+  skill Skill @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@index([skillId, level])
+}
+
+model Reminder {
+  id        Int      @id @default(autoincrement())
+  userId    Int
+  type      String   // retest
+  runAt     DateTime
+  payload   Json?
+  status    String   @default("planned") // planned / sent / canceled
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([status, runAt])
+}
